@@ -1,0 +1,6 @@
+__pycache__/
+cfd_data
+cfd_data/
+env/
+output/cfd_visualizations/
+output/data/

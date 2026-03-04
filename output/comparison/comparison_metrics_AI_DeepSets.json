@@ -1,0 +1,160 @@
+{
+  "method": "AI_DeepSets",
+  "run_timestamp": "2026-03-04T07:37:59Z",
+  "runtime_s": {
+    "total": 1141.5,
+    "data_loading": 0,
+    "optimization": 19.5,
+    "validation": 0
+  },
+  "true_cfd_evals": {
+    "total": 801,
+    "training": 800,
+    "optimization": 0,
+    "validation": 1
+  },
+  "optimization_quality": {
+    "best_fitness": 0.7671,
+    "detection_rate": 0.9056,
+    "speed_score": 0.6266,
+    "coverage_score": 0.7693,
+    "blind_spot_pct": 22.67,
+    "coverage_1sensor_pct": 77.33,
+    "coverage_2sensor_pct": 50.65
+  },
+  "detection_by_leak_rate": {
+    "1": {
+      "detected": 19,
+      "total": 36,
+      "rate": 0.5278
+    },
+    "30": {
+      "detected": 36,
+      "total": 36,
+      "rate": 1.0
+    },
+    "50": {
+      "detected": 36,
+      "total": 36,
+      "rate": 1.0
+    },
+    "100": {
+      "detected": 36,
+      "total": 36,
+      "rate": 1.0
+    },
+    "150": {
+      "detected": 36,
+      "total": 36,
+      "rate": 1.0
+    }
+  },
+  "detection_timing": {
+    "mean_s": 9.17,
+    "median_s": 6.0,
+    "best_s": 1.0,
+    "worst_s": 58.0,
+    "std_s": 9.68,
+    "detection_rate": 0.9056,
+    "detected": 163,
+    "total": 180
+  },
+  "convergence_trace": [
+    {
+      "n_true_evals": 801,
+      "best_fitness": 0.7671
+    }
+  ],
+  "sensor_configuration": [
+    {
+      "sensor_id": 1,
+      "x": 48.75,
+      "y": 28.75,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 2,
+      "x": 19.2297,
+      "y": 22.9007,
+      "z": 2.85
+    },
+    {
+      "sensor_id": 3,
+      "x": 1.0,
+      "y": 28.75,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 4,
+      "x": 1.8022,
+      "y": 23.8058,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 5,
+      "x": 4.2313,
+      "y": 12.0389,
+      "z": 2.85
+    },
+    {
+      "sensor_id": 6,
+      "x": 17.8428,
+      "y": 17.8249,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 7,
+      "x": 25.1682,
+      "y": 5.0286,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 8,
+      "x": 48.75,
+      "y": 13.1026,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 9,
+      "x": 28.7721,
+      "y": 15.5535,
+      "z": 2.6818
+    },
+    {
+      "sensor_id": 10,
+      "x": 9.2197,
+      "y": 13.026,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 11,
+      "x": 35.4692,
+      "y": 3.1835,
+      "z": 2.6832
+    },
+    {
+      "sensor_id": 12,
+      "x": 40.1435,
+      "y": 6.6023,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 13,
+      "x": 27.8,
+      "y": 10.5082,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 14,
+      "x": 48.75,
+      "y": 18.7157,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 15,
+      "x": 48.75,
+      "y": 23.7417,
+      "z": 2.65
+    }
+  ]
+}

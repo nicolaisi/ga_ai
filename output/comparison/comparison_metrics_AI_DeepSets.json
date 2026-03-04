@@ -1,10 +1,10 @@
 {
   "method": "AI_DeepSets",
-  "run_timestamp": "2026-03-04T07:37:59Z",
+  "run_timestamp": "2026-03-04T09:35:39Z",
   "runtime_s": {
-    "total": 1141.5,
+    "total": 1135.1,
     "data_loading": 0,
-    "optimization": 19.5,
+    "optimization": 8.2,
     "validation": 0
   },
   "true_cfd_evals": {
@@ -14,19 +14,19 @@
     "validation": 1
   },
   "optimization_quality": {
-    "best_fitness": 0.7671,
-    "detection_rate": 0.9056,
-    "speed_score": 0.6266,
-    "coverage_score": 0.7693,
-    "blind_spot_pct": 22.67,
-    "coverage_1sensor_pct": 77.33,
-    "coverage_2sensor_pct": 50.65
+    "best_fitness": 0.8258,
+    "detection_rate": 0.9167,
+    "speed_score": 0.6469,
+    "coverage_score": 0.9287,
+    "blind_spot_pct": 6.53,
+    "coverage_1sensor_pct": 93.47,
+    "coverage_2sensor_pct": 50.8
   },
   "detection_by_leak_rate": {
     "1": {
-      "detected": 19,
+      "detected": 21,
       "total": 36,
-      "rate": 0.5278
+      "rate": 0.5833
     },
     "30": {
       "detected": 36,
@@ -50,110 +50,110 @@
     }
   },
   "detection_timing": {
-    "mean_s": 9.17,
-    "median_s": 6.0,
+    "mean_s": 8.82,
+    "median_s": 4.0,
     "best_s": 1.0,
     "worst_s": 58.0,
-    "std_s": 9.68,
-    "detection_rate": 0.9056,
-    "detected": 163,
+    "std_s": 10.16,
+    "detection_rate": 0.9167,
+    "detected": 165,
     "total": 180
   },
   "convergence_trace": [
     {
       "n_true_evals": 801,
-      "best_fitness": 0.7671
+      "best_fitness": 0.8258
     }
   ],
   "sensor_configuration": [
     {
       "sensor_id": 1,
-      "x": 48.75,
-      "y": 28.75,
+      "x": 45.0906,
+      "y": 6.3712,
       "z": 2.65
     },
     {
       "sensor_id": 2,
-      "x": 19.2297,
-      "y": 22.9007,
-      "z": 2.85
+      "x": 18.6603,
+      "y": 19.0937,
+      "z": 2.6716
     },
     {
       "sensor_id": 3,
-      "x": 1.0,
+      "x": 32.9319,
+      "y": 21.5126,
+      "z": 2.85
+    },
+    {
+      "sensor_id": 4,
+      "x": 19.1942,
+      "y": 24.1039,
+      "z": 2.6724
+    },
+    {
+      "sensor_id": 5,
+      "x": 5.7561,
+      "y": 17.1455,
+      "z": 2.65
+    },
+    {
+      "sensor_id": 6,
+      "x": 22.5712,
+      "y": 4.8385,
+      "z": 2.6829
+    },
+    {
+      "sensor_id": 7,
+      "x": 4.3855,
       "y": 28.75,
       "z": 2.65
     },
     {
-      "sensor_id": 4,
-      "x": 1.8022,
-      "y": 23.8058,
-      "z": 2.65
-    },
-    {
-      "sensor_id": 5,
-      "x": 4.2313,
-      "y": 12.0389,
-      "z": 2.85
-    },
-    {
-      "sensor_id": 6,
-      "x": 17.8428,
-      "y": 17.8249,
-      "z": 2.65
-    },
-    {
-      "sensor_id": 7,
-      "x": 25.1682,
-      "y": 5.0286,
-      "z": 2.65
-    },
-    {
       "sensor_id": 8,
-      "x": 48.75,
-      "y": 13.1026,
+      "x": 35.1622,
+      "y": 3.5015,
       "z": 2.65
     },
     {
       "sensor_id": 9,
-      "x": 28.7721,
-      "y": 15.5535,
-      "z": 2.6818
+      "x": 44.2239,
+      "y": 23.8224,
+      "z": 2.65
     },
     {
       "sensor_id": 10,
-      "x": 9.2197,
-      "y": 13.026,
+      "x": 25.2422,
+      "y": 10.3671,
       "z": 2.65
     },
     {
       "sensor_id": 11,
-      "x": 35.4692,
-      "y": 3.1835,
-      "z": 2.6832
+      "x": 11.0033,
+      "y": 5.1918,
+      "z": 2.85
     },
     {
       "sensor_id": 12,
-      "x": 40.1435,
-      "y": 6.6023,
+      "x": 8.7618,
+      "y": 12.1999,
       "z": 2.65
     },
     {
       "sensor_id": 13,
-      "x": 27.8,
-      "y": 10.5082,
+      "x": 47.937,
+      "y": 19.5299,
       "z": 2.65
     },
     {
       "sensor_id": 14,
-      "x": 48.75,
-      "y": 18.7157,
-      "z": 2.65
+      "x": 30.4603,
+      "y": 13.913,
+      "z": 2.747
     },
     {
       "sensor_id": 15,
-      "x": 48.75,
-      "y": 23.7417,
+      "x": 48.3458,
+      "y": 28.6299,
       "z": 2.65
     }
   ]

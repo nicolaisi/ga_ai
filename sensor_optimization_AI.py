@@ -1,18 +1,31 @@
 #!/usr/bin/env python3
 """
-AI Sensor Placement Optimizer — DeepSets Neural Surrogate
-==========================================================
+AI Sensor Placement Optimizer — DeepSets Neural Surrogate  (v3 — trust region)
+===============================================================================
 Training data : GA population history only
 Model         : DeepSets (pure NumPy) — permutation-invariant NN
 Predicts      : [DetectionRate, SpeedScore, CoverageScore] separately
-Optimizer     : L-BFGS-B with analytical gradients through the surrogate
+Optimizer     : L-BFGS-B with analytical gradients + trust region constraint
+
+Key improvements over v1
+------------------------
+1. Speed-biased sampling   — 30% of training configs drawn from top-fitness GA
+                             population to improve speed-score landscape coverage.
+2. Weighted MSE training   — high-speed samples receive 2× loss weight.
+3. Trust region constraint — gradient restarts are penalised for straying too
+                             far from their seed (a known good GA config). This
+                             prevents the 0.11 surrogate overestimation gap seen
+                             when the optimiser enters uncharted surrogate space.
+4. Top-fitness seeding     — all restarts seeded from top-N GA configs by true
+                             CFD fitness, not random, so every start is near a
+                             good known solution.
+5. Larger budget           — n_eval=1200, epochs=500, restarts=20.
 
 Pipeline:
-  1. Load GA population_history → deduplicate ~15,000 configs
-  2. Stratified subsample → re-evaluate for 3-component labels (true CFD)
-  3. Train DeepSets surrogate  Encoder(3→64→128) + Pool + Decoder(128→64→3)
-  4. Gradient-optimise sensor positions through the frozen surrogate
-  5. Validate on true CFD physics, compare vs GA baseline
+  1. Load GA history → speed-biased subsample → label with true CFD
+  2. Train DeepSets surrogate with weighted MSE
+  3. Trust-region gradient optimisation from top-fitness seeds
+  4. Validate best config on true CFD physics
 """
 
 import os, sys, time, json, pickle, warnings
@@ -105,6 +118,27 @@ def _stratified_subsample(cfs, n, bins=10):
     return sel[:n]
 
 
+def _speed_biased_subsample(all_cf, n, bins=10):
+    """30% from top-fitness GA configs (speed proxy) + 70% stratified.
+
+    Top-fitness GA configs have the highest speed scores because the GA
+    optimises speed aggressively. Oversampling them gives the surrogate
+    more examples of fast-detection configurations.
+    """
+    fits      = np.array([f for _,f in all_cf])
+    n_top     = int(n * 0.30)
+    n_strat   = n - n_top
+    pool_n    = int(len(all_cf) * 0.30)
+    top_idx   = set(np.argsort(fits)[::-1][:pool_n].tolist())
+    chosen    = set(np.random.choice(list(top_idx), min(n_top,len(top_idx)), replace=False).tolist())
+    top_samp  = [all_cf[i] for i in chosen]
+    remainder = [all_cf[i] for i in range(len(all_cf)) if i not in chosen]
+    strat     = _stratified_subsample(remainder, n_strat, bins) if remainder else []
+    combined  = top_samp + strat
+    np.random.shuffle(combined)
+    return combined[:n]
+
+
 def load_ga_history(pkl_path, facility, scenarios, det_r,
                     n_eval=800, save='output/ai/data/training_data.pkl'):
     print("\n"+"="*70)
@@ -124,8 +158,8 @@ def load_ga_history(pkl_path, facility, scenarios, det_r,
     all_cf=list(seen.values()); fits=np.array([f for _,f in all_cf])
     print(f"  Unique configs: {len(all_cf):,}  fitness {fits.min():.4f}–{fits.max():.4f}")
 
-    sampled=_stratified_subsample(all_cf, n_eval)
-    print(f"  Re-evaluating {len(sampled)} configs (stratified by fitness) …")
+    sampled=_speed_biased_subsample(all_cf, n_eval)
+    print(f"  Re-evaluating {len(sampled)} configs (30% top-fitness + 70% stratified) …")
     records=[]; t0=time.time(); _best_so_far=-1e9
     for i,(cfg,sf) in enumerate(sampled):
         c=eval_components(cfg,facility,scenarios,det_r)
@@ -135,6 +169,17 @@ def load_ga_history(pkl_path, facility, scenarios, det_r,
             eta=(len(sampled)-i-1)/max((i+1)/(time.time()-t0),1e-6)
             print(f"  {i+1:>4}/{len(sampled)}  det={c['detection_rate']:.3f}  "
                   f"spd={c['speed_score']:.3f}  cov={c['coverage_score']:.3f}  ETA {eta:.0f}s")
+
+    df=pd.DataFrame(records)
+
+    # Sample weights: 2× for above-median speed score configs
+    spd_med = float(df['speed_score'].median())
+    df['sample_weight'] = np.where(
+        df['speed_score'] >= spd_med, 2.0, 1.0).astype(np.float32)
+    df['sample_weight'] /= df['sample_weight'].mean()
+    print(f"  Speed weights: median={spd_med:.3f}  "
+          f"high={int((df['speed_score']>=spd_med).sum())}×2  "
+          f"low={int((df['speed_score']<spd_med).sum())}×1")
 
     df=pd.DataFrame(records)
     # Build training-phase convergence trace
@@ -164,6 +209,13 @@ def _rb(d,x): return d*(x>0)
 def _sig(x):  return np.where(x>=0,1/(1+np.exp(-x)),np.exp(x)/(1+np.exp(x)))
 def _sb(d,x): s=_sig(x); return d*s*(1-s)
 def _mse(p,y): d=p-y; return float((d**2).mean()),2*d/d.size
+
+def _wmse(p,y,w=None):
+    """Weighted MSE — upweights high-speed samples during surrogate training."""
+    d=p-y
+    if w is None: return float((d**2).mean()),2*d/d.size
+    wn=(w/w.sum()*len(w)).astype(np.float32)
+    return float((wn[:,None]*d**2).mean()), 2*wn[:,None]*d/d.size
 
 
 class Lin:
@@ -300,8 +352,8 @@ class CN:
 # PART 6 — TRAINING
 # ══════════════════════════════════════════════════════════════════════════════
 
-def train(df,facility,n_sensors=15,batch_size=32,epochs=300,
-          lr=3e-4,patience=40,
+def train(df,facility,n_sensors=15,batch_size=32,epochs=500,
+          lr=3e-4,patience=60,
           model_path='output/ai/models/deepsets.pkl',
           norm_path='output/ai/models/normaliser.pkl'):
     print("\n"+"="*70)
@@ -321,7 +373,9 @@ def train(df,facility,n_sensors=15,batch_size=32,epochs=300,
     nv=max(1,int(0.15*B)); idx=np.random.permutation(B)
     ti,vi=idx[nv:],idx[:nv]
     Xtr,Ytr=cfgs_n[ti],Y[ti]; Xva,Yva=cfgs_n[vi],Y[vi]
-    print(f"  Train/Val: {len(ti)}/{len(vi)}")
+    Wtr=df['sample_weight'].values.astype(np.float32)[ti] \
+        if 'sample_weight' in df.columns else np.ones(len(ti),np.float32)
+    print(f"  Train/Val: {len(ti)}/{len(vi)}  weighted_MSE={'ON' if 'sample_weight' in df.columns else 'OFF'}")
 
     model=DeepSets(n=n_sensors)
     hist=dict(train_loss=[],val_loss=[],val_r2=[])
@@ -331,9 +385,9 @@ def train(df,facility,n_sensors=15,batch_size=32,epochs=300,
     for ep in range(1,epochs+1):
         perm=np.random.permutation(len(Xtr)); ep_l=0.; nb=0
         for s in range(0,len(Xtr),batch_size):
-            bi=perm[s:s+batch_size]; Xb,Yb=Xtr[bi],Ytr[bi]
+            bi=perm[s:s+batch_size]; Xb,Yb,Wb=Xtr[bi],Ytr[bi],Wtr[bi]
             pred=model.forward(Xb,train=True)
-            loss,dl=_mse(pred,Yb)
+            loss,dl=_wmse(pred,Yb,Wb)
             grads=model.backward(dl); model.adam_step(grads,lr=lr)
             ep_l+=loss; nb+=1
         ep_l/=nb
@@ -392,43 +446,88 @@ def _rand_cfg(fac,n):
     return cfg
 
 
-def optimise_sensors(model,cn,facility,det_r,n_restarts=12,max_iter=400,seeds=None):
-    """L-BFGS-B with exact surrogate gradients, seeded from GA history."""
+def optimise_sensors(model,cn,facility,det_r,n_restarts=20,max_iter=400,
+                     seeds=None, seed_fitness=None, trust_radius=5.0):
+    """L-BFGS-B through the surrogate with a trust-region penalty.
+
+    Trust region key insight
+    ------------------------
+    Without a trust region, the optimiser confidently climbs to surrogate
+    maxima in regions with sparse training data — producing a large gap
+    between surrogate prediction and true CFD fitness (seen as Δ=−0.11 in
+    the baseline run). The trust-region penalty keeps each restart within
+    `trust_radius` metres (Euclidean, in sensor-position space) of its seed,
+    which is a KNOWN good configuration with a real CFD-evaluated fitness.
+
+    Seeding strategy
+    ----------------
+    All restarts are seeded from the top-fitness labelled training configs,
+    not random starts. This means every optimisation begins at a point we
+    know is good, and the trust region ensures it stays nearby.
+    """
     print("\n"+"="*70)
-    print("  GRADIENT OPTIMISATION THROUGH DEEPSETS SURROGATE")
-    print("="*70); print(f"  {n_restarts} restarts (GA-seeded + random)")
+    print("  GRADIENT OPTIMISATION — DEEPSETS + TRUST REGION")
+    print("="*70)
+    print(f"  {n_restarts} restarts from top-fitness seeds | trust_radius={trust_radius:.1f}m")
     n=facility.n_sensors; w=(0.35,0.35,0.30)
     lb=np.tile([1.,1.,facility.sensor_height_range[0]],n)
     ub=np.tile([facility.length-1,facility.width-1,facility.sensor_height_range[1]],n)
     bounds=list(zip(lb,ub))
 
-    def obj(flat):
+    # Select seeds: top-fitness labelled configs
+    if seeds is not None and len(seeds) > 0:
+        if seed_fitness is not None and len(seed_fitness)==len(seeds):
+            order  = np.argsort(seed_fitness)[::-1]
+            pool   = [seeds[i] for i in order[:max(n_restarts*2, 40)]]
+        else:
+            pool   = seeds[:max(n_restarts*2, 40)]
+        # pick n_restarts evenly spread from pool to maximise diversity
+        step   = max(1, len(pool)//n_restarts)
+        starts = [np.array(pool[i*step], np.float64).flatten()
+                  for i in range(min(n_restarts, len(pool)))]
+        # pad with remaining pool entries if needed
+        for s in pool:
+            if len(starts)>=n_restarts: break
+            starts.append(np.array(s, np.float64).flatten())
+    else:
+        starts = [np.array(_rand_cfg(facility,n),np.float64).flatten()
+                  for _ in range(n_restarts)]
+
+    def obj(flat, flat0):
         pos=flat.reshape(n,3).astype(np.float32); pn=cn.norm(pos)
         fit,gn=model.fitness_and_grad(pn,w)
         scale=(2./cn.rng).astype(np.float64)
         gpos=(gn*scale).astype(np.float64).flatten()
         pen,dpen=_penalty(flat,facility,n)
-        return float(-fit+pen),(-gpos+dpen).astype(np.float64)
 
-    if seeds and len(seeds)>=n_restarts:
-        idx=np.random.choice(len(seeds),n_restarts,replace=False)
-        starts=[np.array(seeds[i],np.float64).flatten() for i in idx]
-    else:
-        starts=[np.array(_rand_cfg(facility,n),np.float64).flatten()
-                for _ in range(n_restarts)]
+        # Trust region: quadratic penalty on distance from seed (x,y only)
+        # Using x,y distance only — z is fixed at ceiling height
+        diff   = (flat - flat0).reshape(n,3)
+        dist2  = float((diff[:,:2]**2).sum())
+        tr_w   = 0.5                           # trust region weight
+        tr_pen = tr_w * max(0., dist2 - trust_radius**2)
+        tr_g   = np.zeros_like(diff)
+        if dist2 > trust_radius**2:
+            tr_g[:,:2] = 2.*tr_w*diff[:,:2]
+        tr_g = tr_g.flatten()
+
+        return float(-fit+pen+tr_pen), (-gpos+dpen+tr_g).astype(np.float64)
 
     best_flat=None; best_fit=-np.inf; log=[]; t0=time.time()
     for i,flat0 in enumerate(starts):
-        r=minimize(obj,flat0,method='L-BFGS-B',jac=True,bounds=bounds,
+        r=minimize(lambda f: obj(f,flat0), flat0, method='L-BFGS-B', jac=True,
+                   bounds=bounds,
                    options=dict(maxiter=max_iter,ftol=1e-9,gtol=1e-6))
         pn=cn.norm(r.x.reshape(n,3).astype(np.float32))
         fit=float((model.predict(pn)*np.array(w)).sum())
         pen,_=_penalty(r.x,facility,n); adj=fit-0.05*pen
+        # Also record how far we moved from seed
+        diff_m = float(np.sqrt(((r.x-flat0).reshape(n,3)[:,:2]**2).sum()))
         log.append(dict(restart=i+1,fitness=fit,adj=adj,penalty=pen,
-                        n_iter=r.nit,ok=r.success))
+                        dist_from_seed=diff_m,n_iter=r.nit,ok=r.success))
         print(f"  R{i+1:>2}/{n_restarts}  fit={fit:.4f}  "
-              f"penalty={pen:.3f}{'✓' if pen<0.1 else '⚠'}  "
-              f"iters={r.nit}  ({time.time()-t0:.1f}s)")
+              f"pen={pen:.3f}{'✓' if pen<0.1 else '⚠'}  "
+              f"dist={diff_m:.1f}m  iters={r.nit}  ({time.time()-t0:.1f}s)")
         if adj>best_fit: best_fit=adj; best_flat=r.x.copy()
     print(f"\n  Best surrogate fitness (adjusted): {best_fit:.4f}")
     return [tuple(row) for row in best_flat.reshape(n,3)], best_fit, log
@@ -565,12 +664,13 @@ def plot_comparison(facility,ai_cfg,ga_cfg,ai_t,ga_t,det_r,
 
 def main(
     ga_pkl      = 'output/data/optimization_results_full.pkl',
-    n_eval      = 800,       # GA configs to label with 3 components
-    force_regen = False,     # re-generate even if data.pkl exists
-    epochs      = 300,
+    n_eval      = 1200,      # up from 800; 30% speed-biased + 70% stratified
+    force_regen = False,
+    epochs      = 500,       # up from 300; patience also increased
     batch_size  = 32,
     lr          = 3e-4,
-    n_restarts  = 12,
+    n_restarts  = 20,        # up from 12
+    trust_radius= 5.0,       # metres — how far each restart can move from seed
 ):
     t0=time.time()
 
@@ -608,7 +708,10 @@ def main(
     t_opt=time.time()
     ai_cfg,surr_fit,log=optimise_sensors(
         model,cn,facility,det_r,
-        n_restarts=n_restarts,seeds=df['config'].tolist())
+        n_restarts=n_restarts,
+        seeds=df['config'].tolist(),
+        seed_fitness=df['fitness'].tolist(),
+        trust_radius=trust_radius)
     t_opt=time.time()-t_opt
     plot_restarts(log)
     print(f"\n  Optimisation time: {t_opt:.1f}s")
@@ -702,7 +805,8 @@ def main(
 
 if __name__ == '__main__':
     main(
-        n_eval     = 800,   # increase to 1200+ for better accuracy
-        epochs     = 300,
-        n_restarts = 12,
+        n_eval      = 1200,
+        epochs      = 500,
+        n_restarts  = 20,
+        trust_radius= 5.0,   # tighten to 3.0 if surrogate gap is still > 0.05
     )

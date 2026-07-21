@@ -567,14 +567,14 @@ def plot_parity(model,cn,df,facility,fn='output/ai/fig/parity_plots.png'):
     trues=[tc[:,0],tc[:,1],tc[:,2],tf]
     preds=[pc[:,0],pc[:,1],pc[:,2],pf]
     cols=['steelblue','darkorange','mediumseagreen','purple']
-    fig,axes=plt.subplots(1,4,figsize=(17,4))
-    for ax,name,tv,pv,col in zip(axes,names,trues,preds,cols):
-        ax.scatter(tv,pv,alpha=.3,s=10,c=col,edgecolors='none')
+    fig,axes=plt.subplots(2,2,figsize=(10,9))
+    for ax,name,tv,pv,col in zip(axes.flat,names,trues,preds,cols):
+        ax.scatter(tv,pv,alpha=.3,s=15,c=col,edgecolors='none')
         mn,mx=min(tv.min(),pv.min()),max(tv.max(),pv.max())
         ax.plot([mn,mx],[mn,mx],'r--',lw=1.5)
         r2=1-((tv-pv)**2).sum()/(((tv-tv.mean())**2).sum()+1e-9)
-        ax.set_title(f'{name}\nR²={r2:.4f}',fontsize=10,fontweight='bold')
-        ax.set_xlabel('True'); ax.set_ylabel('Pred'); ax.grid(alpha=.3)
+        ax.set_title(f'{name}\nR²={r2:.4f}',fontsize=11,fontweight='bold')
+        ax.set_xlabel('True',fontsize=10); ax.set_ylabel('Pred',fontsize=10); ax.grid(alpha=.3)
     plt.suptitle('DeepSets Parity — GA History Data',fontsize=13,fontweight='bold')
     plt.tight_layout(); plt.savefig(fn,dpi=200); plt.close()
     r2=1-((tf-pf)**2).sum()/(((tf-tf.mean())**2).sum()+1e-9)
